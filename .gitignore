@@ -1,0 +1,7 @@
+ref-c/
+ref-obj/
+*.a
+*.o
+*.test
+/tmp/
+.DS_Store

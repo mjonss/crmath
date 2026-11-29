@@ -1,0 +1,77 @@
+# crmath
+
+Pure-Go, correctly rounded (0.5 ULP, IEEE 754 round-to-nearest-even) binary64 elementary math library ported from the MIT-licensed [CORE-MATH](https://core-math.gitlabpages.inria.fr/) project (commit `b464d7d`).
+
+- **Zero dependencies, `CGO_ENABLED=0`**
+- **Bit-identical across architectures:** verified identical across `arm64`, `amd64` (`GOAMD64=v1` and `GOAMD64=v3`), and software `math.FMA`
+- **Zero heap allocations** (`0 B/op`, `0 allocs/op`) on fast and normal accurate paths
+- **Compact footprint:** ~203 KB total (53 KB code + 150 KB lookup tables)
+- **Fast:** faster than Go's standard `math` package on 11 of 14 functions on Apple M3 Max and on `Sin`, `Cos`, `Atan2`, `Atanh`, `Exp`, `Log2`, `Pow` on x86-64 (even under `GOAMD64=v1`)
+
+## Functions
+
+Drop-in `math`-compatible signatures for 14 binary64 functions (round-to-nearest-even only):
+
+- **Trigonometric:** `Sin`, `Cos`, `Sincos`, `Tan`
+- **Inverse trig & hyperbolic:** `Asin`, `Acos`, `Atan`, `Atan2`, `Atanh`
+- **Exponential & logarithmic:** `Exp`, `Log`, `Log2`, `Log10`, `Pow`
+
+```go
+package main
+
+import (
+	"fmt"
+	"github.com/mjonss/crmath"
+)
+
+func main() {
+	s, c := crmath.Sincos(1.0)
+	fmt.Printf("sin(1)=%x cos(1)=%x pow(2,3.5)=%x\n", s, c, crmath.Pow(2, 3.5))
+}
+```
+
+## Verification
+
+1. **Upstream CORE-MATH `.wc` worst-case sweep:** All **7,259,015** worst-case entries across all 14 `.wc` files verified with **0 mismatches** on `linux/amd64` (`GOAMD64=v1` and `GOAMD64=v3`).
+   - 7,229,814 entries (13 functions) + 29,175 `atan2.wc` entries matched compiled upstream C CORE-MATH bit-for-bit.
+   - 26 extreme 151-bit-tie entries in `atan2.wc` (where upstream C `cr_atan2` at `b464d7d` aborts with `exit(1)`) are resolved via a deterministic `math/big.Float` Ziv fallback (`atan2_accurateBig`) and verified with 0 mismatches against independent 300-digit decimal arithmetic.
+2. **Cross-architecture bit-identity:** `TestCrossArchBitHash` and `cmd/verify` check 3.5M deterministic inputs across `darwin/arm64`, `darwin/amd64` (software `math.FMA`), `linux/amd64 GOAMD64=v1`, and `linux/amd64 GOAMD64=v3` (`ALL d7df64f83b8903ae`).
+3. **FMA contraction lint:** `TestNoUnintendedFMAContraction` uses `go/ast` + `go/types` to verify zero unguarded `float64` `mul + add/sub` expressions in production code.
+
+### Running Tests
+
+```bash
+# Pure-Go tests (includes 3.5M bit-hash check, FMA contraction lint, special values, 0-alloc check)
+CGO_ENABLED=0 go test -v ./...
+
+# Cross-architecture hash tool
+CGO_ENABLED=0 go run ./cmd/verify
+
+# Optional C CORE-MATH differential oracle + .wc sweep (requires ref-obj/libcoremath_ref.a)
+COREMATH_WC_DIR=/path/to/core-math/src/binary64 go test -tags cmath_oracle -v .
+```
+
+## Benchmarks
+
+Median `ns/op` (`-benchmem`, all `0 B/op`, `0 allocs/op`) over 4,096-element input tables:
+
+| Function | M3 Max `crmath` | M3 Max `math` | i7-13700 `v1` `crmath` | i7-13700 `v1` `math` | i7-13700 `v3` `crmath` | i7-13700 `v3` `math` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `Sin` | 5.08 | 5.68 | 6.77 | 10.08 | 6.71 | 10.38 |
+| `Cos` | 5.25 | 5.45 | 6.99 | 9.30 | 6.71 | 9.32 |
+| `Sincos` | 7.61 | 5.60 | 10.41 | 10.45 | 10.46 | 10.47 |
+| `Tan` | 11.11 | 5.27 | 21.18 | 8.81 | 19.58 | 9.28 |
+| `Asin` | 4.68 | 4.74 | 8.56 | 6.63 | 7.18 | 6.76 |
+| `Acos` | 4.65 | 4.71 | 8.26 | 6.69 | 7.95 | 6.77 |
+| `Atan` | 6.24 | 3.86 | 6.28 | 4.49 | 6.19 | 4.44 |
+| `Atan2` | 5.96 | 6.22 | 8.60 | 10.88 | 8.28 | 11.00 |
+| `Atanh` | 6.23 | 8.37 | 9.78 | 14.81 | 8.44 | 16.04 |
+| `Exp` | 3.58 | 5.65 | 4.20 | 4.35 | 4.11 | 4.35 |
+| `Log` | 4.11 | 6.55 | 7.50 | 4.80 | 5.83 | 4.79 |
+| `Log2` | 4.23 | 11.10 | 5.04 | 6.80 | 5.15 | 6.81 |
+| `Log10` | 4.21 | 6.86 | 5.61 | 5.04 | 4.28 | 5.05 |
+| `Pow` | 15.53 | 32.14 | 20.72 | 33.98 | 15.85 | 33.96 |
+
+## License
+
+MIT License. See [LICENSE](LICENSE). Based on algorithms and tables from the [CORE-MATH](https://core-math.gitlabpages.inria.fr/) project (Alexei Sibidanov, Paul Zimmermann, Stéphane Glondu, Tom Hubrecht, Vincent Lefèvre, Inria).
