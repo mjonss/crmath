@@ -1,10 +1,7 @@
-// Correctly rounded natural logarithm for binary64 values (RN mode).
-//
-// Ported from the CORE-MATH project (https://core-math.gitlabpages.inria.fr/)
-// src/binary64/log/log.c
+// Copyright (c) 2026 Mattias Jonsson
+// Ported from CORE-MATH (src/binary64/log/log.c):
 // Copyright (c) 2022-2026 INRIA and CERN.
-// Authors: Paul Zimmermann and Tom Hubrecht.
-// Licensed under the MIT License.
+// SPDX-License-Identifier: MIT
 
 package crmath
 
@@ -449,41 +446,6 @@ var log_tinyC = [6]float64{
 	0x1.24915abb06a9p-3,
 }
 
-func log_fast(e int, vu uint64) (h, l float64) {
-	m := uint64(0x10000000000000) | (vu & 0xfffffffffffff)
-	c := 0
-	if m >= 0x16a09e667f3bcd {
-		c = 1
-	}
-	e += c
-	i := int(m >> uint(43+c))
-	y := f64FromBits(vu)
-	if c == 1 {
-		y = float64(y * 0.5)
-	}
-	const offset = 362
-	r := log_INVERSE[i-offset]
-	l1 := log_LOG_INV[i-offset][0]
-	l2 := log_LOG_INV[i-offset][1]
-	z := math.FMA(r, y, -1.0)
-	z2 := float64(z * z)
-	p45 := math.FMA(log_P[5], z, log_P[4])
-	p23 := math.FMA(log_P[3], z, log_P[2])
-	ph := math.FMA(p45, z2, p23)
-	ph = math.FMA(ph, z, log_P[1])
-	ph = float64(ph * z2)
-
-	const (
-		log2H = 0x1.62e42fefa38p-1
-		log2L = 0x1.ef35793c7673p-45
-	)
-	ee := float64(e)
-	h, l = fastTwoSum(math.FMA(ee, log2H, l1), z)
-	l = ph + (l + l2)
-	l = math.FMA(ee, log2L, l)
-	return h, l
-}
-
 func log_accurate(x float64) float64 {
 	X := dint_fromFloat64(x)
 	Y := dintLog_log2(&X)
@@ -533,8 +495,34 @@ func Log(x float64) float64 {
 	if 0x3feff00000000000 <= u && u < 0x3ff0080000000000 {
 		return log_tiny(x)
 	}
-	u = (uint64(0x3ff) << 52) | (u & 0xfffffffffffff)
-	h, l := log_fast(e, u)
+	frac := u & 0xfffffffffffff
+	m := uint64(0x10000000000000) | frac
+	var c uint64
+	if m >= 0x16a09e667f3bcd {
+		c = 1
+	}
+	e += int(c)
+	idx := int(m>>uint(43+c)) - 362
+	y := f64FromBits(((0x3ff - c) << 52) | frac)
+	r := log_INVERSE[idx]
+	lv := &log_LOG_INV[idx]
+	l1, l2 := lv[0], lv[1]
+	z := math.FMA(r, y, -1.0)
+	z2 := float64(z * z)
+	p45 := math.FMA(log_P[5], z, log_P[4])
+	p23 := math.FMA(log_P[3], z, log_P[2])
+	ph := math.FMA(p45, z2, p23)
+	ph = math.FMA(ph, z, log_P[1])
+	ph = float64(ph * z2)
+
+	const (
+		log2H = 0x1.62e42fefa38p-1
+		log2L = 0x1.ef35793c7673p-45
+	)
+	ee := float64(e)
+	h, l := fastTwoSum(math.FMA(ee, log2H, l1), z)
+	l = ph + (l + l2)
+	l = math.FMA(ee, log2L, l)
 	const errBound = 0x1.b6p-69
 	left := h + (l - errBound)
 	right := h + (l + errBound)

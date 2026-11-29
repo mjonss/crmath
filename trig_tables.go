@@ -1,3 +1,8 @@
+// Copyright (c) 2026 Mattias Jonsson
+// Ported from CORE-MATH (src/binary64/{sin/sin.c, cos/cos.c, sincos/sincos.c}):
+// Copyright (c) 2026 Paul Zimmermann and Alexei Sibidanov <sibid@uvic.ca>.
+// SPDX-License-Identifier: MIT
+
 package crmath
 
 import (
@@ -13,6 +18,8 @@ const (
 	trig_pih = -0x1.921fb54442d18p-13
 	trig_pil = -0x1.1a62633145c07p-67
 )
+
+var trig_sgn = [2]float64{1.0, -1.0}
 
 // trig_T approximates 1/(2*pi) downwards with precision 1280:
 // 1/(2*pi) ~ T[0]/2^0 + T[1]/2^64 + ... + T[i]/2^(i*64) + ...

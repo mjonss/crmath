@@ -1,3 +1,8 @@
+// Copyright (c) 2026 Mattias Jonsson
+// Ported from CORE-MATH (src/binary64/pow/qint.h):
+// Copyright (c) 2022, 2023 CERN and Inria.
+// SPDX-License-Identifier: MIT
+
 package crmath
 
 import "math/bits"

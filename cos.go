@@ -1,3 +1,8 @@
+// Copyright (c) 2026 Mattias Jonsson
+// Ported from CORE-MATH (src/binary64/cos/cos.c):
+// Copyright (c) 2026 Paul Zimmermann.
+// SPDX-License-Identifier: MIT
+
 package crmath
 
 import "math"
@@ -13,51 +18,43 @@ func Cos(x float64) float64 {
 	if e < 0x3ff-27 { // |x| < 2^-27
 		return math.FMA(x, -x, 1.0)
 	}
-	if e < 0x3ff+31 { // |x| < 2^31
-		return cos_moderate(z)
+	if e < 0x3ff+31 { // |x| < 2^31 (moderate fast path)
+		const invpi = 0x1.45f306dc9c883p+12
+		k := roundEvenFinite(float64(invpi * z))
+		rh := math.FMA(k, trig_pih, z)
+		rl := float64(k * trig_pil)
+
+		r := rh + rl
+		r2 := float64(r * r)
+		j := int64(k)
+		sbit := int((j >> 14) & 1)
+		u1 := &trig_U1[(j>>7)&0x7f]
+		u2 := &trig_U2[j&0x7f]
+		c1h, c1l := trig_mulDD(u1[2], u1[3], u2[2], u2[3])
+		c2h, c2l := trig_mulDD(u2[0], u2[1], u1[0], u1[1])
+		ch0, cl0 := trig_fastSum(c1h, c1l, -c2h, -c2l)
+		sh0 := float64(u1[0]*u2[2]) + float64(u1[2]*u2[0])
+
+		sh := float64(r * (1.0 - float64(0x1.55555553068fp-3*r2)))
+		ch := float64(r2 * (-0.5 + float64(0x1.55555553bfd3p-5*r2)))
+		fh := ch0
+		fl := (cl0 + float64(ch0*ch)) - float64(sh0*sh)
+		sg := trig_sgn[sbit&1]
+		fh = float64(sg * fh)
+		fl = float64(sg * fl)
+
+		const eps = 0x1.dep-64
+		lb := fh + (fl - eps)
+		ub := fh + (fl + eps)
+		if ub == lb {
+			return lb
+		}
+		return cos_largeAccurate(z)
 	}
 	if e == 0x7ff { // NaN, +Inf, -Inf
 		return f64FromBits(f64Bits(x) | (uint64(1) << 51))
 	}
 	return cos_large(z)
-}
-
-// cos_moderate is the fast path for 2^-27 <= x < 2^31.
-func cos_moderate(x float64) float64 {
-	const invpi = 0x1.45f306dc9c883p+12
-	k := roundEvenFinite(float64(invpi * x))
-	rh := math.FMA(k, trig_pih, x)
-	rl := float64(k * trig_pil)
-
-	r := rh + rl
-	r2 := float64(r * r)
-	j := int64(k)
-	sbit := int((j >> 14) & 1)
-	i1 := int((j >> 7) & 0x7f)
-	i2 := int(j & 0x7f)
-
-	u1 := &trig_U1[i1]
-	u2 := &trig_U2[i2]
-	c1h, c1l := trig_mulDD(u1[2], u1[3], u2[2], u2[3])
-	c2h, c2l := trig_mulDD(u2[0], u2[1], u1[0], u1[1])
-	ch0, cl0 := trig_fastSum(c1h, c1l, -c2h, -c2l)
-	sh0 := float64(u1[0]*u2[2]) + float64(u1[2]*u2[0])
-
-	sh := float64(r * (1.0 - float64(0x1.55555553068fp-3*r2)))
-	ch := float64(r2 * (-0.5 + float64(0x1.55555553bfd3p-5*r2)))
-	fh := ch0
-	fl := (cl0 + float64(ch0*ch)) - float64(sh0*sh)
-	sgn := [2]float64{1.0, -1.0}
-	fh = float64(sgn[sbit] * fh)
-	fl = float64(sgn[sbit] * fl)
-
-	const eps = 0x1.dep-64
-	lb := fh + (fl - eps)
-	ub := fh + (fl + eps)
-	if ub == lb {
-		return lb
-	}
-	return cos_largeAccurate(x)
 }
 
 // cos_large is the fast path for x >= 2^31.

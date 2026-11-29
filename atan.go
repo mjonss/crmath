@@ -1,3 +1,8 @@
+// Copyright (c) 2026 Mattias Jonsson
+// Ported from CORE-MATH (src/binary64/atan/atan.c):
+// Copyright (c) 2023-2026 Alexei Sibidanov <sibid@uvic.ca>.
+// SPDX-License-Identifier: MIT
+
 package crmath
 
 import "math"
@@ -264,11 +269,13 @@ func Atan(x float64) float64 {
 		u := tu & (^uint64(0) >> 13)
 		ut := u >> (51 - 16)
 		ut2 := (ut * ut) >> 16
-		i = int64(((uint64(atan_c[i][0]) << 16) + ut*uint64(atan_c[i][1]) - ut2*uint64(atan_c[i][2])) >> (16 + 9))
+		ci := &atan_c[i]
+		i = int64(((uint64(ci[0]) << 16) + ut*uint64(ci[1]) - ut2*uint64(ci[2])) >> (16 + 9))
 		sgn := math.Copysign(1.0, x)
-		ta := float64(sgn * atan_A[i][0])
+		ai := &atan_A[i]
+		ta := float64(sgn * ai[0])
 		id := float64(sgn * float64(i))
-		al = float64(sgn*atan_A[i][1]) + float64(0x1.8469898cc517p-55*id)
+		al = float64(sgn*ai[1]) + float64(0x1.8469898cc517p-55*id)
 		h = (x - ta) / (1 + float64(x*ta))
 		ah = float64(0x1.921fb54442dp-7 * id)
 	}

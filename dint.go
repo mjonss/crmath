@@ -1,10 +1,7 @@
-// 128-bit floating-point arithmetic helpers (dint64_t) for log, log10, and pow.
-//
-// Ported from the CORE-MATH project (https://core-math.gitlabpages.inria.fr/)
-// src/binary64/log/dint.h, src/binary64/log10/dint.h, src/binary64/pow/dint.h
+// Copyright (c) 2026 Mattias Jonsson
+// Ported from CORE-MATH (src/binary64/{log/dint.h, log10/dint.h, pow/dint.h}):
 // Copyright (c) 2022, 2023 CERN and Inria.
-// Authors: Tom Hubrecht and Paul Zimmermann.
-// Licensed under the MIT License.
+// SPDX-License-Identifier: MIT
 
 package crmath
 

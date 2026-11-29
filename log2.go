@@ -1,9 +1,7 @@
-// Correctly rounded base-2 logarithm for binary64 values (RN mode).
-//
-// Ported from the CORE-MATH project (https://core-math.gitlabpages.inria.fr/)
-// src/binary64/log2/log2.c
+// Copyright (c) 2026 Mattias Jonsson
+// Ported from CORE-MATH (src/binary64/log2/log2.c):
 // Copyright (c) 2023-2026 Alexei Sibidanov <sibid@uvic.ca>.
-// Licensed under the MIT License.
+// SPDX-License-Identifier: MIT
 
 package crmath
 

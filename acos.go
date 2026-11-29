@@ -1,3 +1,8 @@
+// Copyright (c) 2026 Mattias Jonsson
+// Ported from CORE-MATH (src/binary64/acos/acos.c):
+// Copyright (c) 2024-2025 Alexei Sibidanov.
+// SPDX-License-Identifier: MIT
+
 package crmath
 
 import "math"

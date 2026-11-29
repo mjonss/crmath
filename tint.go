@@ -1,3 +1,8 @@
+// Copyright (c) 2026 Mattias Jonsson
+// Ported from CORE-MATH (src/binary64/atan2/tint.h):
+// Copyright (c) 2023-2024 Paul Zimmermann and Alexei Sibidanov.
+// SPDX-License-Identifier: MIT
+
 package crmath
 
 import (

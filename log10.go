@@ -1,10 +1,7 @@
-// Correctly rounded base-10 logarithm for binary64 values (RN mode).
-//
-// Ported from the CORE-MATH project (https://core-math.gitlabpages.inria.fr/)
-// src/binary64/log10/log10.c
+// Copyright (c) 2026 Mattias Jonsson
+// Ported from CORE-MATH (src/binary64/log10/log10.c):
 // Copyright (c) 2022-2025 INRIA and CERN.
-// Authors: Paul Zimmermann and Tom Hubrecht.
-// Licensed under the MIT License.
+// SPDX-License-Identifier: MIT
 
 package crmath
 
@@ -474,45 +471,6 @@ func log10_dmul(ah, al, bh, bl float64) (hi, lo float64) {
 	return hi, lo
 }
 
-func log10_fast(e int, vu uint64) (h, l float64) {
-	m := vu & 0xfffffffffffff
-	var c uint64
-	if m >= 0x6a09e667f3bcd {
-		c = 1
-	}
-	vu = ((0x3ff - c) << 52) + m
-	e += int(c)
-	y := f64FromBits(vu)
-	em := uint64(0x10000000000000) + m
-	i := int(em >> uint(43+c))
-	const offset = 362
-	r := log10_INVERSE[i-offset]
-	l1 := log10_LOG_INV[i-offset][0]
-	l2 := log10_LOG_INV[i-offset][1]
-	z := math.FMA(r, y, -1.0)
-	z2 := float64(z * z)
-	p45 := math.FMA(log10_P[5], z, log10_P[4])
-	p23 := math.FMA(log10_P[3], z, log10_P[2])
-	ph := math.FMA(p45, z2, p23)
-	ph = math.FMA(ph, z, log10_P[1])
-	ph = float64(ph * z2)
-
-	const (
-		log2H = 0x1.62e42fefa38p-1
-		log2L = 0x1.ef35793c7673p-45
-	)
-	ee := float64(e)
-	h, l = fastTwoSum(math.FMA(ee, log2H, l1), z)
-	l = ph + (l + l2)
-	l = math.FMA(ee, log2L, l)
-
-	const (
-		oneOverLog10H = 0x1.bcb7b1526e50ep-2
-		oneOverLog10L = 0x1.95355baaafad3p-57
-	)
-	return log10_dmul(h, l, oneOverLog10H, oneOverLog10L)
-}
-
 func log10_accurate(x float64) float64 {
 	X := dint_fromFloat64(x)
 	Y := dintLog_log2(&X)
@@ -544,7 +502,40 @@ func Log10(x float64) float64 {
 		return float64(n)
 	}
 
-	h, l := log10_fast(e, u)
+	m := u & 0xfffffffffffff
+	var c uint64
+	if m >= 0x6a09e667f3bcd {
+		c = 1
+	}
+	e += int(c)
+	y := f64FromBits(((0x3ff - c) << 52) + m)
+	em := uint64(0x10000000000000) + m
+	idx := int(em>>uint(43+c)) - 362
+	r := log10_INVERSE[idx]
+	lv := &log10_LOG_INV[idx]
+	l1, l2 := lv[0], lv[1]
+	z := math.FMA(r, y, -1.0)
+	z2 := float64(z * z)
+	p45 := math.FMA(log10_P[5], z, log10_P[4])
+	p23 := math.FMA(log10_P[3], z, log10_P[2])
+	ph := math.FMA(p45, z2, p23)
+	ph = math.FMA(ph, z, log10_P[1])
+	ph = float64(ph * z2)
+
+	const (
+		log2H = 0x1.62e42fefa38p-1
+		log2L = 0x1.ef35793c7673p-45
+	)
+	ee := float64(e)
+	h, l := fastTwoSum(math.FMA(ee, log2H, l1), z)
+	l = ph + (l + l2)
+	l = math.FMA(ee, log2L, l)
+
+	const (
+		oneOverLog10H = 0x1.bcb7b1526e50ep-2
+		oneOverLog10L = 0x1.95355baaafad3p-57
+	)
+	h, l = log10_dmul(h, l, oneOverLog10H, oneOverLog10L)
 	const errBound = 0x1.04p-69
 	left := h + (l - errBound)
 	right := h + (l + errBound)

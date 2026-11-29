@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Mattias Jonsson
+// SPDX-License-Identifier: MIT
+
 package crmath
 
 import (
@@ -213,6 +216,49 @@ func TestSpecialValuesAndHardCases(t *testing.T) {
 	checkBits("Pow(-1,-Inf)", Pow(-1, math.Inf(-1)), 1)
 	checkBits("Pow(-0,3)", Pow(negZero, 3), negZero)
 	checkBits("Pow(-0,2)", Pow(negZero, 2), 0)
+
+	// Verify all 25 unique (26 total in atan2.wc) extreme 151-bit-tie pairs
+	// where upstream C cr_atan2 (b464d7d) aborts with exit(1).
+	for pair, wantBits := range atan2ExtremeWorstCases {
+		y := math.Float64frombits(pair[0])
+		x := math.Float64frombits(pair[1])
+		got := Atan2(y, x)
+		if math.Float64bits(got) != wantBits {
+			t.Errorf("Atan2(%x, %x): got %016x, want %016x", y, x, math.Float64bits(got), wantBits)
+		}
+	}
+}
+
+// atan2ExtremeWorstCases holds the 25 unique (26 total in upstream atan2.wc)
+// 151-bit-tie inputs where upstream C cr_atan2 (commit b464d7d) aborts with
+// exit(1). Expected IEEE 754 bit patterns were independently verified to 300
+// decimal digits.
+var atan2ExtremeWorstCases = map[[2]uint64]uint64{
+	{math.Float64bits(0x1.8000000000003p-51), math.Float64bits(0x1.0000000000003p+00)}: 0x3cc7ffffffffffff,
+	{math.Float64bits(0x1.7fffffffffffdp-51), math.Float64bits(0x1.ffffffffffffap-01)}: 0x3cc8000000000002,
+	{math.Float64bits(0x1.dffffffffffe2p-49), math.Float64bits(0x1.3ffffffffffe2p-01)}: 0x3cf800000000000c,
+	{math.Float64bits(0x1.4ffffffffffebp-48), math.Float64bits(0x1.bffffffffffd6p-01)}: 0x3cf800000000000c,
+	{math.Float64bits(0x1.e00000000000fp-50), math.Float64bits(0x1.400000000000fp-01)}: 0x3ce7fffffffffffa,
+	{math.Float64bits(0x1.dffffffffffb5p-47), math.Float64bits(0x1.fffffffffff88p-01)}: 0x3d0e000000000026,
+	{math.Float64bits(0x1.e00000000001ep-49), math.Float64bits(0x1.400000000001ep-01)}: 0x3cf7fffffffffff4,
+	{math.Float64bits(0x1.b00000000001bp-49), math.Float64bits(0x1.200000000001bp-01)}: 0x3cf7fffffffffff4,
+	{math.Float64bits(0x1.800000000000cp-50), math.Float64bits(0x1.000000000000cp-01)}: 0x3ce7fffffffffffa,
+	{math.Float64bits(0x1.2000000000012p-48), math.Float64bits(0x1.8000000000024p-01)}: 0x3cf7fffffffffff4,
+	{math.Float64bits(0x1.8000000000006p-51), math.Float64bits(0x1.0000000000006p-01)}: 0x3cd7fffffffffffd,
+	{math.Float64bits(0x1.7fffffffffff4p-49), math.Float64bits(0x1.fffffffffffe8p-01)}: 0x3ce8000000000006,
+	{math.Float64bits(0x1.2000000000009p-49), math.Float64bits(0x1.8000000000012p-01)}: 0x3ce7fffffffffffa,
+	{math.Float64bits(0x1.1fffffffffff7p-49), math.Float64bits(0x1.7ffffffffffeep-01)}: 0x3ce8000000000006,
+	{math.Float64bits(0x1.affffffffffe5p-49), math.Float64bits(0x1.1ffffffffffe5p-01)}: 0x3cf800000000000c,
+	{math.Float64bits(0x1.7fffffffffffap-50), math.Float64bits(0x1.ffffffffffff4p-01)}: 0x3cd8000000000003,
+	{math.Float64bits(0x1.1ffffffffffeep-48), math.Float64bits(0x1.7ffffffffffdcp-01)}: 0x3cf800000000000c,
+	{math.Float64bits(0x1.7ffffffffffe8p-48), math.Float64bits(0x1.fffffffffffdp-01)}:  0x3cf800000000000c,
+	{math.Float64bits(0x1.1ffffffffffe5p-47), math.Float64bits(0x1.fffffffffffb8p-01)}: 0x3d0200000000000e,
+	{math.Float64bits(0x1.dfffffffffff1p-50), math.Float64bits(0x1.3fffffffffff1p-01)}: 0x3ce8000000000006,
+	{math.Float64bits(0x1.5000000000015p-48), math.Float64bits(0x1.c00000000002ap-01)}: 0x3cf7fffffffffff4,
+	{math.Float64bits(0x1.200000000001bp-48), math.Float64bits(0x1.0000000000024p-01)}: 0x3d01fffffffffff3,
+	{math.Float64bits(0x1.8000000000003p-52), math.Float64bits(0x1.0000000000003p-01)}: 0x3cc7ffffffffffff,
+	{math.Float64bits(0x1.8000000000018p-49), math.Float64bits(0x1.0000000000018p-01)}: 0x3cf7fffffffffff4,
+	{math.Float64bits(0x1.e00000000004bp-48), math.Float64bits(0x1.000000000003cp-01)}: 0x3d0dffffffffffdb,
 }
 
 var pureAllocSink float64

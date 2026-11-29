@@ -1,10 +1,7 @@
-// Correctly-rounded binary64 power function Pow(x, y), round-to-nearest-even.
-//
-// Ported from the CORE-MATH project (https://core-math.gitlabpages.inria.fr/)
-// src/binary64/pow/pow.c and src/binary64/pow/pow.h
+// Copyright (c) 2026 Mattias Jonsson
+// Ported from CORE-MATH (src/binary64/pow/{pow.c, pow.h}):
 // Copyright (c) 2022-2025 CERN and Inria.
-// Authors: Tom Hubrecht and Paul Zimmermann.
-// Licensed under the MIT License.
+// SPDX-License-Identifier: MIT
 
 package crmath
 
@@ -77,14 +74,6 @@ func pow_pow2(x *float64, e int64) {
 	*x = float64(float64(*x*e2) * e2)
 }
 
-func pow_q1(z float64) (qh, ql float64) {
-	q := math.FMA(pow_Q1[4], z, pow_Q1[3])
-	q = math.FMA(q, z, pow_Q1[2])
-	h0 := math.FMA(q, z, pow_Q1[1])
-	h1, l1 := pow_aMul(z, h0)
-	return pow_fastSum(pow_Q1[0], h1, l1)
-}
-
 func pow_q2(y *dint) dint {
 	r := dintPow_mul11(y, &dintPow_Q2[0])
 	dintPow_add11(&r, &dintPow_Q2[1], &r)
@@ -125,19 +114,6 @@ func pow_q3(r, y *qint) {
 		qint_mul(r, y, r)
 		qint_add(r, &qint_Q3[k], r)
 	}
-}
-
-func pow_p1(z float64) (ph, pl float64) {
-	wh, wl := pow_aMul(z, z)
-	t := math.FMA(pow_P1[5], z, pow_P1[4])
-	u := math.FMA(pow_P1[3], z, pow_P1[2])
-	v := math.FMA(pow_P1[1], z, pow_P1[0])
-	u = math.FMA(t, wh, u)
-	v = math.FMA(u, wh, v)
-	u = float64(v * wh)
-	ph = float64(-0.5 * wh)
-	pl = math.FMA(u, z, float64(-0.5*wl))
-	return ph, pl
 }
 
 func pow_p2(z *dint) dint {
@@ -236,7 +212,16 @@ func pow_log1(x float64) (h, l float64, cancel int) {
 	tl := math.FMA(E, log2L, l2)
 
 	h, l = pow_fastSum(th, z, tl)
-	ph, pl := pow_p1(z)
+	// Inlined pow_p1(z)
+	wh, wl := pow_aMul(z, z)
+	pt := math.FMA(pow_P1[5], z, pow_P1[4])
+	pu := math.FMA(pow_P1[3], z, pow_P1[2])
+	pv := math.FMA(pow_P1[1], z, pow_P1[0])
+	pu = math.FMA(pt, wh, pu)
+	pv = math.FMA(pu, wh, pv)
+	pu = float64(pv * wh)
+	ph := float64(-0.5 * wh)
+	pl := math.FMA(pu, z, float64(-0.5*wl))
 	h, l = pow_fastSum(h, ph, l+pl)
 
 	if e == 0 && math.Abs(l) > float64(math.Abs(h)*0x1p-24) {
@@ -337,7 +322,13 @@ func pow_exp1(rh, rl, s float64) (eh, el float64) {
 	i1 := K & 0x3f
 
 	eh, el = pow_dMul(pow_T2[i1][0], pow_T2[i1][1], pow_T1[i2][0], pow_T1[i2][1])
-	qh, ql := pow_q1(zh + zl)
+	// Inlined pow_q1(zh + zl)
+	qz := zh + zl
+	qq := math.FMA(pow_Q1[4], qz, pow_Q1[3])
+	qq = math.FMA(qq, qz, pow_Q1[2])
+	qh0 := math.FMA(qq, qz, pow_Q1[1])
+	qh1, ql1 := pow_aMul(qz, qh0)
+	qh, ql := pow_fastSum(pow_Q1[0], qh1, ql1)
 	eh, el = pow_dMul(eh, el, qh, ql)
 
 	d := float64(f64FromBits(uint64(M)<<52) * s)

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Mattias Jonsson
+// SPDX-License-Identifier: MIT
+
 // Package crmath provides pure-Go, correctly rounded (0.5 ULP, round-to-nearest-even)
 // IEEE 754 binary64 elementary mathematical functions ported from the MIT-licensed
 // CORE-MATH project (https://core-math.gitlabpages.inria.fr/).

@@ -1,3 +1,8 @@
+// Copyright (c) 2026 Mattias Jonsson
+// Ported from CORE-MATH (src/binary64/tan/tan.c):
+// Copyright (c) 2022-2025 Paul Zimmermann and Tom Hubrecht.
+// SPDX-License-Identifier: MIT
+
 package crmath
 
 import (
@@ -27,7 +32,83 @@ func Tan(x float64) float64 {
 		return math.FMA(x, 0x1p-54, x)
 	}
 
-	h, l, err := tan_fast(x)
+	neg := int(tu >> 63)
+	absx := f64FromBits(ux)
+	isTan := 1
+
+	var h, l float64
+	if ux <= 0x401921fb54442d17 { // absx <= 2*pi (fast path)
+		const (
+			ch = 0x1.45f306dc9c883p-3
+			cl = -0x1.6b01ec5417056p-57
+		)
+		h, l = mulExact(ch, absx)
+		l = math.FMA(cl, absx, l)
+	} else {
+		h, l = tan_reduceFastLarge(tu)
+	}
+	fi := math.Floor(float64(h * 0x1p11))
+	h = math.FMA(fi, -0x1p-11, h)
+	i := int(fi) & 0x3ff
+	isTan ^= i >> 9
+	neg ^= i >> 9
+	i &= 0x1ff
+
+	if (i & 0x100) != 0 {
+		isTan ^= 1
+		i = 0x1ff - i
+		h = 0x1p-11 - h
+		l = -l
+	}
+
+	if i == 0 && h < 0x1p-37 {
+		return tan_accurate(x)
+	}
+
+	sc := &tan_SC[i&0xff]
+	h -= sc[0]
+	h, l = fastTwoSum(h, l)
+
+	uh, ul := mulExact(h, h)
+	ul = math.FMA(h+h, l, ul)
+
+	// Inlined tan_evalPSfast(h, l, uh, ul)
+	psh := math.FMA(tan_PSfast[4], uh, tan_PSfast[3])
+	psh = math.FMA(psh, uh, tan_PSfast[2])
+	psh, psl := tan_sMul(psh, uh, ul)
+	var pst float64
+	psh, pst = fastTwoSum(tan_PSfast[0], psh)
+	psl += tan_PSfast[1] + pst
+	sh, sl := tan_dMul(psh, psl, h, l)
+
+	// Inlined tan_evalPCfast(uh, ul)
+	ch := math.FMA(tan_PCfast[4], uh, tan_PCfast[3])
+	ch = math.FMA(ch, uh, tan_PCfast[2])
+	ch, cl := tan_sMul(ch, uh, ul)
+	var pct float64
+	ch, pct = fastTwoSum(tan_PCfast[0], ch)
+	cl += tan_PCfast[1] + pct
+
+	sh0, sl0 := tan_sMul(sc[2], sh, sl)
+	ch0, cl0 := tan_sMul(sc[1], ch, cl)
+	h1, l1 := fastTwoSum(ch0, sh0)
+	l1 += sl0 + cl0
+
+	ch, cl = tan_sMul(sc[2], ch, cl)
+	sh, sl = tan_sMul(sc[1], sh, sl)
+	h2, l2 := fastTwoSum(ch, -sh)
+	l2 += cl - sl
+
+	if isTan != 0 {
+		h, l = tan_fastDiv(h1, l1, h2, l2)
+	} else {
+		h, l = tan_fastDiv(h2, l2, h1, l1)
+	}
+
+	sg := trig_sgn[neg&1]
+	h = float64(h * sg)
+	l = float64(l * sg)
+	err := float64(h * 0x1.1ap-66)
 	left := h + (l - err)
 	right := h + (l + err)
 	if left == right {
@@ -1206,28 +1287,6 @@ func tan_dMul(ah, al, bh, bl float64) (hi, lo float64) {
 	return hi, lo
 }
 
-func tan_evalPSfast(xh, xl, uh, ul float64) (h, l float64) {
-	h = tan_PSfast[4]
-	h = math.FMA(h, uh, tan_PSfast[3])
-	h = math.FMA(h, uh, tan_PSfast[2])
-	h, l = tan_sMul(h, uh, ul)
-	var t float64
-	h, t = fastTwoSum(tan_PSfast[0], h)
-	l += tan_PSfast[1] + t
-	return tan_dMul(h, l, xh, xl)
-}
-
-func tan_evalPCfast(uh, ul float64) (h, l float64) {
-	h = tan_PCfast[4]
-	h = math.FMA(h, uh, tan_PCfast[3])
-	h = math.FMA(h, uh, tan_PCfast[2])
-	h, l = tan_sMul(h, uh, ul)
-	var t float64
-	h, t = fastTwoSum(tan_PCfast[0], h)
-	l += tan_PCfast[1] + t
-	return h, l
-}
-
 func tan_evalPS(x, x2 tan_dint64) tan_dint64 {
 	y := tan_mulDint21(x2, tan_PS[5])
 	y = tan_addDint(y, tan_PS[4])
@@ -1386,56 +1445,42 @@ func tan_setDD(c1, c0 uint64) (h, l float64) {
 	return 0, 0
 }
 
-func tan_reduceFast(x float64) (idx int, h, l float64) {
-	if x <= 0x1.921fb54442d17p+2 { // x < 2*pi
-		const (
-			ch = 0x1.45f306dc9c883p-3
-			cl = -0x1.6b01ec5417056p-57
-		)
-		h, l = mulExact(ch, x)
-		l = math.FMA(cl, x, l)
+func tan_reduceFastLarge(tu uint64) (h, l float64) {
+	e := int((tu >> 52) & 0x7ff)
+	m := (uint64(1) << 52) | (tu & 0xfffffffffffff)
+	var c [3]uint64
+	var carry uint64
+	if e <= 1074 {
+		vhi, _ := bits.Mul64(m, tan_T[2])
+		uhi, ulo := bits.Mul64(m, tan_T[1])
+		c[0], carry = bits.Add64(ulo, vhi, 0)
+		c[1] = uhi + carry
+		uhi, ulo = bits.Mul64(m, tan_T[0])
+		c[1], carry = bits.Add64(c[1], ulo, 0)
+		c[2] = uhi + carry
+		e = 1075 - e
 	} else {
-		tu := f64Bits(x)
-		e := int((tu >> 52) & 0x7ff)
-		m := (uint64(1) << 52) | (tu & 0xfffffffffffff)
-		var c [3]uint64
-		var carry uint64
-		if e <= 1074 {
-			vhi, _ := bits.Mul64(m, tan_T[2])
-			uhi, ulo := bits.Mul64(m, tan_T[1])
-			c[0], carry = bits.Add64(ulo, vhi, 0)
-			c[1] = uhi + carry
-			uhi, ulo = bits.Mul64(m, tan_T[0])
-			c[1], carry = bits.Add64(c[1], ulo, 0)
-			c[2] = uhi + carry
-			e = 1075 - e
-		} else {
-			i := (e - 1138 + 63) / 64
-			vhi, _ := bits.Mul64(m, tan_T[i+3])
-			uhi, ulo := bits.Mul64(m, tan_T[i+2])
-			c[0], carry = bits.Add64(ulo, vhi, 0)
-			c[1] = uhi + carry
-			uhi, ulo = bits.Mul64(m, tan_T[i+1])
-			c[1], carry = bits.Add64(c[1], ulo, 0)
-			c[2] = uhi + carry
-			_, ulo = bits.Mul64(m, tan_T[i])
-			c[2] += ulo
-			e = 1139 + (i << 6) - e
-		}
-		if e == 64 {
-			c[0] = c[1]
-			c[1] = c[2]
-		} else {
-			eu := uint(e)
-			c[0] = (c[1] << (64 - eu)) | (c[0] >> eu)
-			c[1] = (c[2] << (64 - eu)) | (c[1] >> eu)
-		}
-		h, l = tan_setDD(c[1], c[0])
+		i := (e - 1138 + 63) / 64
+		vhi, _ := bits.Mul64(m, tan_T[i+3])
+		uhi, ulo := bits.Mul64(m, tan_T[i+2])
+		c[0], carry = bits.Add64(ulo, vhi, 0)
+		c[1] = uhi + carry
+		uhi, ulo = bits.Mul64(m, tan_T[i+1])
+		c[1], carry = bits.Add64(c[1], ulo, 0)
+		c[2] = uhi + carry
+		_, ulo = bits.Mul64(m, tan_T[i])
+		c[2] += ulo
+		e = 1139 + (i << 6) - e
 	}
-
-	fi := math.Floor(float64(h * 0x1p11))
-	h = math.FMA(fi, -0x1p-11, h)
-	return int(fi), h, l
+	if e == 64 {
+		c[0] = c[1]
+		c[1] = c[2]
+	} else {
+		eu := uint(e)
+		c[0] = (c[1] << (64 - eu)) | (c[0] >> eu)
+		c[1] = (c[2] << (64 - eu)) | (c[1] >> eu)
+	}
+	return tan_setDD(c[1], c[0])
 }
 
 func tan_fastDiv(bh, bl, ah, al float64) (h, l float64) {
@@ -1445,64 +1490,6 @@ func tan_fastDiv(bh, bl, ah, al float64) (h, l float64) {
 	el := math.FMA(al, -h, bl)
 	l = float64(y * (eh + el))
 	return h, l
-}
-
-func tan_fast(x float64) (h, l, err float64) {
-	neg := 0
-	absx := x
-	if x < 0 {
-		neg = 1
-		absx = -x
-	}
-	isTan := 1
-
-	i, h, l := tan_reduceFast(absx)
-	i &= 0x3ff
-	isTan ^= i >> 9
-	neg ^= i >> 9
-	i &= 0x1ff
-
-	if (i & 0x100) != 0 {
-		isTan ^= 1
-		i = 0x1ff - i
-		h = 0x1p-11 - h
-		l = -l
-	}
-
-	if i == 0 && h < 0x1p-37 {
-		return h, l, 0x1p0
-	}
-
-	sc := &tan_SC[i]
-	h -= sc[0]
-	h, l = fastTwoSum(h, l)
-
-	uh, ul := mulExact(h, h)
-	ul = math.FMA(h+h, l, ul)
-
-	sh, sl := tan_evalPSfast(h, l, uh, ul)
-	ch, cl := tan_evalPCfast(uh, ul)
-
-	sh0, sl0 := tan_sMul(sc[2], sh, sl)
-	ch0, cl0 := tan_sMul(sc[1], ch, cl)
-	h1, l1 := fastTwoSum(ch0, sh0)
-	l1 += sl0 + cl0
-
-	ch, cl = tan_sMul(sc[2], ch, cl)
-	sh, sl = tan_sMul(sc[1], sh, sl)
-	h2, l2 := fastTwoSum(ch, -sh)
-	l2 += cl - sl
-
-	if isTan != 0 {
-		h, l = tan_fastDiv(h1, l1, h2, l2)
-	} else {
-		h, l = tan_fastDiv(h2, l2, h1, l1)
-	}
-
-	sgn := [2]float64{1.0, -1.0}
-	h = float64(h * sgn[neg])
-	l = float64(l * sgn[neg])
-	return h, l, float64(h * 0x1.1ap-66)
 }
 
 func tan_accurate(x float64) float64 {

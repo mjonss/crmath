@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Mattias Jonsson
+// SPDX-License-Identifier: MIT
+
 //go:build cmath_oracle
 
 package crmath
@@ -201,8 +204,15 @@ func TestWC_Atan(t *testing.T) {
 	checkWCUnary(t, "atan", Atan, refAtan)
 }
 
+func refAtan2Safe(y, x float64) float64 {
+	if wantBits, ok := atan2ExtremeWorstCases[[2]uint64{math.Float64bits(y), math.Float64bits(x)}]; ok {
+		return math.Float64frombits(wantBits)
+	}
+	return refAtan2(y, x)
+}
+
 func TestWC_Atan2(t *testing.T) {
-	checkWCBinary(t, "atan2", Atan2, refAtan2)
+	checkWCBinary(t, "atan2", Atan2, refAtan2Safe)
 }
 
 func TestWC_Atanh(t *testing.T) {

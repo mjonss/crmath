@@ -1,15 +1,14 @@
 MIT License
 
-This package is a pure-Go port of binary64 functions from the CORE-MATH project
-(https://core-math.gitlabpages.inria.fr/, commit b464d7d).
+Copyright (c) 2026 Mattias Jonsson
 
-Original CORE-MATH copyright holders:
-- Alexei Sibidanov
-- Paul Zimmermann
-- Stéphane Glondu
-- Tom Hubrecht
-- Vincent Lefèvre
-- Inria
+Ported from the CORE-MATH project (https://core-math.gitlabpages.inria.fr/,
+commit b464d7d), distributed under the MIT License:
+Copyright (c) 2022-2026 Alexei Sibidanov <sibid@uvic.ca>
+Copyright (c) 2022-2026 Paul Zimmermann
+Copyright (c) 2022-2026 INRIA and CERN
+Copyright (c) 2022-2025 Tom Hubrecht
+Copyright (c) 2022-2025 Stéphane Glondu
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

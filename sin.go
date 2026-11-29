@@ -1,3 +1,8 @@
+// Copyright (c) 2026 Mattias Jonsson
+// Ported from CORE-MATH (src/binary64/sin/sin.c):
+// Copyright (c) 2026 Paul Zimmermann and Alexei Sibidanov.
+// SPDX-License-Identifier: MIT
+
 package crmath
 
 import "math"
@@ -15,55 +20,47 @@ func Sin(x float64) float64 {
 		}
 		return math.FMA(x, -0x1p-54, x)
 	}
-	if e < 0x3ff+31 { // |x| < 2^31
-		return sin_moderate(x, int(tu>>63))
+	if e < 0x3ff+31 { // |x| < 2^31 (moderate fast path)
+		ax := f64FromBits(tu & 0x7fffffffffffffff)
+		const invpi = 0x1.45f306dc9c883p+12
+		k := roundEvenFinite(float64(invpi * ax))
+		rh := math.FMA(k, trig_pih, ax)
+		rl := float64(k * trig_pil)
+
+		r := rh + rl
+		r2 := float64(r * r)
+		j := int64(k)
+		sbit := int(tu>>63) ^ int((j>>14)&1)
+		u1 := &trig_U1[(j>>7)&0x7f]
+		u2 := &trig_U2[j&0x7f]
+		s1h, s1l := trig_mulDD(u1[0], u1[1], u2[2], u2[3])
+		s2h, s2l := trig_mulDD(u2[0], u2[1], u1[2], u1[3])
+		sh0, sl0 := trig_fastSum(s1h, s1l, s2h, s2l)
+		ch0 := float64(u1[2]*u2[2]) - float64(u1[0]*u2[0])
+
+		sh := float64(r * (1.0 - float64(0x1.55555553068fp-3*r2)))
+		ch := float64(r2 * (-0.5 + float64(0x1.55555553bfd3p-5*r2)))
+		fh := sh0
+		fl := (sl0 + float64(sh0*ch)) + float64(ch0*sh)
+		sg := trig_sgn[sbit&1]
+		fh = float64(sg * fh)
+		fl = float64(sg * fl)
+
+		const eps = 0x1.dep-64
+		lb := fh + (fl - eps)
+		ub := fh + (fl + eps)
+		if ub == lb {
+			return lb
+		}
+		if ax < 0x1p-16 {
+			return trig_sinSmallAccurate(x)
+		}
+		return sin_largeAccurate(x)
 	}
 	if e == 0x7ff { // NaN, +Inf, -Inf
 		return f64FromBits(0x7ff8000000000000)
 	}
 	return sin_large(x)
-}
-
-// sin_moderate is the fast path for 2^-26 <= |x| < 2^31.
-func sin_moderate(x float64, sbit int) float64 {
-	ax := math.Abs(x)
-	const invpi = 0x1.45f306dc9c883p+12
-	k := roundEvenFinite(float64(invpi * ax))
-	rh := math.FMA(k, trig_pih, ax)
-	rl := float64(k * trig_pil)
-
-	r := rh + rl
-	r2 := float64(r * r)
-	j := int64(k)
-	sbit ^= int((j >> 14) & 1)
-	i1 := int((j >> 7) & 0x7f)
-	i2 := int(j & 0x7f)
-
-	u1 := &trig_U1[i1]
-	u2 := &trig_U2[i2]
-	s1h, s1l := trig_mulDD(u1[0], u1[1], u2[2], u2[3])
-	s2h, s2l := trig_mulDD(u2[0], u2[1], u1[2], u1[3])
-	sh0, sl0 := trig_fastSum(s1h, s1l, s2h, s2l)
-	ch0 := float64(u1[2]*u2[2]) - float64(u1[0]*u2[0])
-
-	sh := float64(r * (1.0 - float64(0x1.55555553068fp-3*r2)))
-	ch := float64(r2 * (-0.5 + float64(0x1.55555553bfd3p-5*r2)))
-	fh := sh0
-	fl := (sl0 + float64(sh0*ch)) + float64(ch0*sh)
-	sgn := [2]float64{1.0, -1.0}
-	fh = float64(sgn[sbit] * fh)
-	fl = float64(sgn[sbit] * fl)
-
-	const eps = 0x1.dep-64
-	lb := fh + (fl - eps)
-	ub := fh + (fl + eps)
-	if ub == lb {
-		return lb
-	}
-	if ax < 0x1p-16 {
-		return trig_sinSmallAccurate(x)
-	}
-	return sin_largeAccurate(x)
 }
 
 // sin_large is the fast path for |x| >= 2^31.

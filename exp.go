@@ -1,9 +1,7 @@
-// Correctly rounded exponential function for binary64 values (RN mode).
-//
-// Ported from the CORE-MATH project (https://core-math.gitlabpages.inria.fr/)
-// src/binary64/exp/exp.c
+// Copyright (c) 2026 Mattias Jonsson
+// Ported from CORE-MATH (src/binary64/exp/exp.c):
 // Copyright (c) 2022-2026 Alexei Sibidanov <sibid@uvic.ca>.
-// Licensed under the MIT License.
+// SPDX-License-Identifier: MIT
 
 package crmath
 

@@ -1,3 +1,8 @@
+// Copyright (c) 2026 Mattias Jonsson
+// Ported from CORE-MATH (src/binary64/asin/asin.c):
+// Copyright (c) 2022-2026 Alexei Sibidanov <sibid@uvic.ca>.
+// SPDX-License-Identifier: MIT
+
 package crmath
 
 import "math"

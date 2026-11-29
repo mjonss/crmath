@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Mattias Jonsson
+// SPDX-License-Identifier: MIT
+
 //go:build cmath_oracle
 
 package crmath
