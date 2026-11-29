@@ -535,7 +535,7 @@ func Log10(x float64) float64 {
 			return math.Inf(-1)
 		}
 		// subnormal case
-		u = f64Bits(x * 0x1p52)
+		u = f64Bits(float64(x * 0x1p52))
 		e = int(u>>52) - 0x3ff - 52
 	}
 

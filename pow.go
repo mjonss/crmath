@@ -408,7 +408,7 @@ func pow_exactPow(r *float64, x, y float64, z *dint, exact bool) bool {
 
 	E, m := pow_extract(x)
 	if m == 1 {
-		G := float64(E) * y
+		G := float64(float64(E) * y)
 		if pow_isInt(G) {
 			if z.sgn != 0 {
 				*r = -1.0
@@ -528,7 +528,7 @@ func pow_isExact(x, y float64) bool {
 			return true
 		}
 		if m == 1 {
-			ye := y * float64(e)
+			ye := float64(y * float64(e))
 			return -1074 <= ye && ye < 1024
 		}
 		if y < 0 || 33 < y {

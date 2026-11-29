@@ -643,7 +643,7 @@ func qint_toFloat64(a *qint) float64 {
 	if a.ex > -1023 {
 		if a.ex > 1023 {
 			if a.ex == 1024 {
-				rf = rf * 0x1p+1
+				rf = float64(rf * 0x1p+1)
 				ef = 0x1p+1023
 			} else {
 				rf = 0x1.fffffffffffffp+1023
@@ -655,7 +655,7 @@ func qint_toFloat64(a *qint) float64 {
 	} else {
 		if a.ex < -1074 {
 			if a.ex == -1075 {
-				rf = rf * 0x1p-1
+				rf = float64(rf * 0x1p-1)
 				ef = 0x1p-1074
 			} else {
 				rf = 0x0.0000000000001p-1022
@@ -666,7 +666,7 @@ func qint_toFloat64(a *qint) float64 {
 		}
 	}
 
-	return rf * ef
+	return float64(rf * ef)
 }
 
 // _INVERSE_3_1[i-90] for 90 <= i <= 181.
