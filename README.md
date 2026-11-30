@@ -1,16 +1,16 @@
 # crmath
 
-Pure-Go, correctly rounded (0.5 ULP, IEEE 754 round-to-nearest-even) binary64 elementary math library ported from the MIT-licensed [CORE-MATH](https://core-math.gitlabpages.inria.fr/) project (commit `b464d7d`).
+Pure-Go, correctly rounded (0.5 ULP, IEEE 754 round-to-nearest-even) `float64` (IEEE 754 `binary64`) elementary math library ported from the MIT-licensed [CORE-MATH](https://core-math.gitlabpages.inria.fr/) project (commit `b464d7d`).
 
 - **Zero dependencies, `CGO_ENABLED=0`**
-- **Bit-identical everywhere:** `cmd/verify` prints `ALL d7df64f83b8903ae` on `arm64` (Apple M3 Max, Cortex-A76, Cortex-A55), 32-bit `arm` (`GOARM=5`, `6`, `7`) and `amd64` (`GOAMD64=v1` and `v3`; Intel Raptor Lake P and E cores, AMD Zen 4, Intel Ivy Bridge without FMA), with optimizations off (`-gcflags=all=-N -l`) and with software `math.FMA`. Results match upstream C CORE-MATH bit for bit
+- **Bit-identical everywhere:** `cmd/verify` evaluates all 14 functions on 3.5M deterministic inputs and produces the same 64-bit FNV-1a checksum (`ALL d7df64f83b8903ae`) over all raw output bit patterns on `arm64` (Apple M3 Max, Cortex-A76, Cortex-A55), 32-bit `arm` (`GOARM=5`, `6`, `7`) and `amd64` (`GOAMD64=v1` and `v3`; Intel Raptor Lake P and E cores, AMD Zen 4, Intel Ivy Bridge without FMA), with optimizations off (`-gcflags=all=-N -l`) and with software `math.FMA`. Results match upstream C CORE-MATH bit for bit
 - **Zero heap allocations** (`0 B/op`, `0 allocs/op`) on every path, including accurate and extreme worst-case paths
-- **Compact footprint:** 146 KB of lookup tables and 82 KB of code; a stripped `linux/amd64` binary calling all 13 functions is 288 KB larger than with `math` (Go 1.27.3)
-- **Speed (needs hardware FMA):** faster than `math` on `Atanh`, `Exp`, `Log`, `Log2`, `Log10` and `Pow` on Apple M3 Max, Intel i7-13700 (P and E cores), AMD Zen 4 and Arm Cortex-A76 (`Pow` 1.8 to 2.1 times); slower on `Tan` (1.6 to 2.3 times) and `Atan`. Without hardware FMA (`386`, `wasm`, x86 before Haswell) slower on every function, up to 35 times. See [Benchmarks](#benchmarks)
+- **Compact footprint:** 146 KB of lookup tables and 86 KB of code; a stripped `linux/amd64` binary calling all 14 functions is 296 KB larger than with `math` (Go 1.27.3)
+- **Speed (needs hardware FMA):** faster than `math` on `Atanh`, `Exp`, `Log`, `Log2`, `Log10` and `Pow` on Apple M3 Max, Intel i7-13700 (P and E cores), AMD Zen 4 and Arm Cortex-A76 (`Pow` 1.8 to 2.1 times); slower on `Tan` (1.6 to 2.3 times) and `Atan`. On targets that do not emit FMA (`GOARCH=386`, `wasm`) or `amd64` CPUs without FMA (Intel before Haswell, AMD before Piledriver), `math.FMA` runs in software and `crmath` is slower on every function, up to 35 times. See [Benchmarks](#benchmarks)
 
 ## Functions
 
-Drop-in `math`-compatible signatures for 14 binary64 functions (round-to-nearest-even only):
+Drop-in `math`-compatible signatures for 14 `float64` (`binary64`) functions (round-to-nearest-even only):
 
 - **Trigonometric:** `Sin`, `Cos`, `Sincos`, `Tan`
 - **Inverse trig & hyperbolic:** `Asin`, `Acos`, `Atan`, `Atan2`, `Atanh`
@@ -99,7 +99,7 @@ COREMATH_WC_DIR=/path/to/core-math/src/binary64 go test -tags cmath_oracle -v .
 | `Pow` | 0.56 | 0.55 | 0.47 | 0.48 | 0.48 | 0.72 | 7.71 |
 | crmath faster | 10 of 14 | 9 of 14 | 12 of 14 | 8 of 14 | 10 of 14 | 5 of 14 | 0 of 14 |
 
-- **Hardware FMA:** Go uses FMA instructions on `arm64`, on `amd64` CPUs that have them (Intel since Haswell, AMD since Piledriver) and on 32-bit `arm` with VFPv4. Without them (`386`, `wasm`, older x86) `math.FMA` runs in software: same results, 1.7 to 35 times slower than `math` (i5-3320M column).
+- **Hardware FMA:** Go uses FMA instructions on `arm64`, on `amd64` CPUs that have them (Intel since Haswell, AMD since Piledriver) and on 32-bit `arm` with VFPv4. On targets where Go never emits FMA (`GOARCH=386`, `wasm`, `mips`) even on modern CPUs, or on older `amd64` CPUs without FMA, `math.FMA` runs in software: same results, 1.7 to 35 times slower than `math` (i5-3320M column).
 - **In-order cores** such as the Cortex-A55 favour `math`: `crmath` is faster on 5 of 14.
 - **Inputs and Go version matter:** on the M3 Max, Go 1.27 made `math.Log`, `Log10` and `Pow` 21 to 30% faster than Go 1.25 on these inputs. With wider `Pow` inputs (x from 2^-8 to 2^8, y from -60 to 60) `crmath.Pow` is 2.4 to 2.7 times faster than `math.Pow` on the same CPUs with FMA (3.3 with `GOAMD64=v3` on Zen 4, 1.6 on the Cortex-A55).
 - Single results can move by up to 13% when unrelated code changes (seen for `Log` on the i7-13700 after an `Atan2`-only change).
@@ -107,7 +107,7 @@ COREMATH_WC_DIR=/path/to/core-math/src/binary64 go test -tags cmath_oracle -v .
 
 ### Against C and Rust
 
-Geometric mean over 13 functions of the time ratio, with the same 1,024 inputs and loop in each language (C: `-O2` with FMA enabled; system library glibc 2.34 to 2.43 or Apple libm; Rust 1.99):
+Geometric mean over 13 functions (all except `Sincos`) of the time ratio, with the same 1,024 inputs and loop in each language (C: `-O2` with FMA enabled; system library glibc 2.34 to 2.43 or Apple libm; Rust 1.99):
 
 | Time ratio | M3 Max | i7-13700 P | i7-13700 E | Zen 4 | Cortex-A76 | Cortex-A55 | i5-3320M (no FMA) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
