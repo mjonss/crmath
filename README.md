@@ -4,7 +4,7 @@ Pure-Go, correctly rounded (0.5 ULP, IEEE 754 round-to-nearest-even) binary64 el
 
 - **Zero dependencies, `CGO_ENABLED=0`**
 - **Bit-identical across architectures:** verified identical across `arm64`, `amd64` (`GOAMD64=v1` and `GOAMD64=v3`), and software `math.FMA`
-- **Zero heap allocations** (`0 B/op`, `0 allocs/op`) on fast and normal accurate paths
+- **Zero heap allocations** (`0 B/op`, `0 allocs/op`) on every path, including accurate and extreme worst-case paths
 - **Compact footprint:** ~203 KB total (53 KB code + 150 KB lookup tables)
 - **Fast:** faster than Go's standard `math` package on 11 of 14 functions on Apple M3 Max and on `Sin`, `Cos`, `Atan2`, `Atanh`, `Exp`, `Log`, `Log2`, `Pow` on x86-64 (even under `GOAMD64=v1`)
 
@@ -34,7 +34,7 @@ func main() {
 
 1. **Upstream CORE-MATH `.wc` worst-case sweep:** All **7,259,015** worst-case entries across all 14 `.wc` files verified with **0 mismatches** on `linux/amd64` (`GOAMD64=v1` and `GOAMD64=v3`).
    - 7,229,814 entries (13 functions) + 29,175 `atan2.wc` entries matched compiled upstream C CORE-MATH bit-for-bit.
-   - 26 extreme 151-bit-tie entries in `atan2.wc` (where upstream C `cr_atan2` at `b464d7d` aborts with `exit(1)`) are resolved via a deterministic `math/big.Float` Ziv fallback (`atan2_accurateBig`) and verified with 0 mismatches against independent 300-digit decimal arithmetic.
+   - 26 extreme 151-bit-tie entries in `atan2.wc` (where upstream C `cr_atan2` at `b464d7d` aborts with `exit(1)`) are resolved via a stack-allocated, zero-allocation 512-bit fallback (`atan2_fallback512`) and verified with 0 mismatches against independent 300-digit decimal arithmetic.
 2. **Cross-architecture bit-identity:** `TestCrossArchBitHash` and `cmd/verify` check 3.5M deterministic inputs across `darwin/arm64`, `darwin/amd64` (software `math.FMA`), `linux/amd64 GOAMD64=v1`, and `linux/amd64 GOAMD64=v3` (`ALL d7df64f83b8903ae`).
 3. **FMA contraction verification (AST + compiled code):**
    - `TestNoUnintendedFMAContraction` uses `go/ast` + `go/types` to require every runtime `float64` multiplication (`*` and `*=`) to be guarded by `float64(...)`.

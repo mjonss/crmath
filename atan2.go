@@ -5,10 +5,7 @@
 
 package crmath
 
-import (
-	"math"
-	"math/big"
-)
+import "math"
 
 // Correctly-rounded binary64 atan2 function.
 // Ported from upstream MIT-licensed CORE-MATH (src/binary64/atan2/atan2.c).
@@ -211,7 +208,7 @@ func atan2_accurate(y, x float64) float64 {
 		if res, ok := tintToFloat64Checked(&z, 1); ok {
 			return res
 		}
-		return atan2_accurateBig(y, x)
+		return atan2_fallback512(y, x)
 	}
 
 	sz := z.sgn
@@ -251,112 +248,7 @@ func atan2_accurate(y, x float64) float64 {
 	if res, ok := tintToFloat64Checked(&z, err); ok {
 		return res
 	}
-	return atan2_accurateBig(y, x)
-}
-
-// atan2_bigAtanSmall computes atan(z) for 0 <= z < 2^-12 to prec bits using Taylor series.
-func atan2_bigAtanSmall(z *big.Float, prec uint) *big.Float {
-	z2 := new(big.Float).SetPrec(prec).Mul(z, z)
-	sum := new(big.Float).SetPrec(prec).Set(z)
-	pow := new(big.Float).SetPrec(prec).Set(z)
-	term := new(big.Float).SetPrec(prec)
-	denom := new(big.Float).SetPrec(prec)
-	limitExp := sum.MantExp(nil) - int(prec) - 16
-	for k := uint64(3); ; k += 2 {
-		pow.Mul(pow, z2)
-		denom.SetUint64(k)
-		term.Quo(pow, denom)
-		if (k>>1)&1 == 1 {
-			sum.Sub(sum, term)
-		} else {
-			sum.Add(sum, term)
-		}
-		if term.Sign() == 0 || term.MantExp(nil) < limitExp {
-			break
-		}
-	}
-	return sum
-}
-
-// atan2_bigPi computes pi to prec bits via Machin's formula: pi = 16*atan(1/5) - 4*atan(1/239).
-func atan2_bigPi(prec uint) *big.Float {
-	one := new(big.Float).SetPrec(prec).SetUint64(1)
-	inv5 := new(big.Float).SetPrec(prec).Quo(one, new(big.Float).SetPrec(prec).SetUint64(5))
-	inv239 := new(big.Float).SetPrec(prec).Quo(one, new(big.Float).SetPrec(prec).SetUint64(239))
-	// Halve 1/5 twice so z < 2^-4 -> fast convergence.
-	a5 := atan2_bigAtanPos(inv5, prec)
-	a239 := atan2_bigAtanSmall(inv239, prec)
-	a5.SetMantExp(a5, a5.MantExp(nil)+4)       // * 16
-	a239.SetMantExp(a239, a239.MantExp(nil)+2) // * 4
-	return a5.Sub(a5, a239)
-}
-
-// atan2_bigAtanPos computes atan(z) for 0 < z <= 1 to prec bits via argument halving + Taylor.
-func atan2_bigAtanPos(z *big.Float, prec uint) *big.Float {
-	one := new(big.Float).SetPrec(prec).SetUint64(1)
-	t := new(big.Float).SetPrec(prec).Set(z)
-	t2 := new(big.Float).SetPrec(prec)
-	tmp := new(big.Float).SetPrec(prec)
-	var halves int
-	for t.MantExp(nil) > -16 {
-		// t = t / (1 + sqrt(1 + t^2))
-		t2.Mul(t, t)
-		tmp.Add(one, t2)
-		tmp.Sqrt(tmp)
-		tmp.Add(one, tmp)
-		t.Quo(t, tmp)
-		halves++
-	}
-	res := atan2_bigAtanSmall(t, prec)
-	if halves > 0 {
-		res.SetMantExp(res, res.MantExp(nil)+halves)
-	}
-	return res
-}
-
-// atan2_accurateBig resolves extreme >130-bit-tie worst cases where 192-bit tint is
-// insufficient (such as y=0x1.8000000000003p-51, x=0x1.0000000000003p+0, which has
-// 151 identical bits after the round bit). Uses Ziv's strategy over math/big.Float
-// so it is 100% deterministic across architectures and never aborts.
-func atan2_accurateBig(y, x float64) float64 {
-	ay := math.Abs(y)
-	ax := math.Abs(x)
-	inv := ay > ax
-	for prec := uint(512); prec <= 4096; prec *= 2 {
-		by := new(big.Float).SetPrec(prec).SetFloat64(ay)
-		bx := new(big.Float).SetPrec(prec).SetFloat64(ax)
-		var z *big.Float
-		if inv {
-			z = new(big.Float).SetPrec(prec).Quo(bx, by)
-		} else {
-			z = new(big.Float).SetPrec(prec).Quo(by, bx)
-		}
-		res := atan2_bigAtanPos(z, prec)
-		if inv || x < 0 {
-			pi := atan2_bigPi(prec)
-			if inv {
-				pi2 := new(big.Float).SetPrec(prec).Set(pi)
-				pi2.SetMantExp(pi2, pi2.MantExp(nil)-1)
-				res.Sub(pi2, res)
-			}
-			if x < 0 {
-				res.Sub(pi, res)
-			}
-		}
-		if y < 0 {
-			res.Neg(res)
-		}
-		// Ziv rounding check: perturb by +-2^(exp - prec + 32) and require identical float64.
-		exp := res.MantExp(nil)
-		eps := new(big.Float).SetPrec(prec).SetMantExp(big.NewFloat(1), exp-int(prec)+32)
-		lo, _ := new(big.Float).SetPrec(prec).Sub(res, eps).Float64()
-		hi, _ := new(big.Float).SetPrec(prec).Add(res, eps).Float64()
-		if f64Bits(lo) == f64Bits(hi) {
-			return lo
-		}
-	}
-	// Should never happen for binary64 inputs.
-	return math.Atan2(y, x)
+	return atan2_fallback512(y, x)
 }
 
 func atan2_special(y0, x0 float64) float64 {

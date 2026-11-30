@@ -282,10 +282,39 @@ func TestZeroAllocsAll14(t *testing.T) {
 		{"Log2", func() { pureAllocSink = Log2(2.5) }},
 		{"Log10", func() { pureAllocSink = Log10(2.5) }},
 		{"Pow", func() { pureAllocSink = Pow(2.5, 3.7) }},
+		{"Atan2_extreme_tie", func() { pureAllocSink = Atan2(0x1.8000000000003p-51, 0x1.0000000000003p+00) }},
 	}
 	for _, tc := range cases {
 		if a := testing.AllocsPerRun(500, tc.fn); a != 0 {
 			t.Errorf("%s: got %v allocs/op, want 0", tc.name, a)
 		}
+	}
+}
+
+func TestAtan2Fallback512AllQuadrants(t *testing.T) {
+	pairs := [][2]float64{
+		{0.3, 0.7},
+		{0.7, 0.3},
+		{-0.3, 0.7},
+		{0.3, -0.7},
+		{-0.3, -0.7},
+		{1.0, 1.0},
+		{1e-20, 1.0},
+		{1.0, 1e-20},
+		{1e-300, 1e-300},
+		{0x1p-1022, 1.0},
+		{1e-100, -1.0},
+	}
+	for _, p := range pairs {
+		got := atan2_fallback512(p[0], p[1])
+		want := Atan2(p[0], p[1])
+		if f64Bits(got) != f64Bits(want) {
+			t.Errorf("atan2_fallback512(%g, %g) = %016x, want %016x", p[0], p[1], f64Bits(got), f64Bits(want))
+		}
+	}
+	if a := testing.AllocsPerRun(200, func() {
+		pureAllocSink = atan2_fallback512(0.3, -0.7)
+	}); a != 0 {
+		t.Errorf("atan2_fallback512(0.3, -0.7): got %v allocs/op, want 0", a)
 	}
 }
