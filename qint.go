@@ -627,6 +627,16 @@ func qint_subnormalize(a *qint) {
 }
 
 func qint_toFloat64(a *qint) float64 {
+	if a.ex <= -1075 {
+		rf := 0.0
+		if a.ex == -1075 && (a.rh.hi<<1 != 0 || a.rh.lo != 0 || a.rl.hi != 0 || a.rl.lo != 0) {
+			rf = 0x1p-1074
+		}
+		if a.sgn != 0 {
+			return -rf
+		}
+		return rf
+	}
 	qint_subnormalize(a)
 
 	rBits := (a.rh.hi >> 11) | (uint64(0x3ff) << 52) | (a.sgn << 63)

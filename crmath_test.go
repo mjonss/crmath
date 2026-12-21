@@ -7,6 +7,9 @@ import (
 	"encoding/binary"
 	"hash/fnv"
 	"math"
+	"os"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -217,8 +220,6 @@ func TestSpecialValuesAndHardCases(t *testing.T) {
 	checkBits("Pow(-0,3)", Pow(negZero, 3), negZero)
 	checkBits("Pow(-0,2)", Pow(negZero, 2), 0)
 
-	// Verify all 25 unique (26 total in atan2.wc) extreme 151-bit-tie pairs
-	// where upstream C cr_atan2 (b464d7d) aborts with exit(1).
 	for pair, wantBits := range atan2ExtremeWorstCases {
 		y := math.Float64frombits(pair[0])
 		x := math.Float64frombits(pair[1])
@@ -229,10 +230,8 @@ func TestSpecialValuesAndHardCases(t *testing.T) {
 	}
 }
 
-// atan2ExtremeWorstCases holds the 25 unique (26 total in upstream atan2.wc)
-// 151-bit-tie inputs where upstream C cr_atan2 (commit b464d7d) aborts with
-// exit(1). Expected IEEE 754 bit patterns were independently verified to 300
-// decimal digits.
+// atan2ExtremeWorstCases holds 151-bit ties, which need the 512-bit fallback.
+// Expected values verified to 300 decimal digits.
 var atan2ExtremeWorstCases = map[[2]uint64]uint64{
 	{math.Float64bits(0x1.8000000000003p-51), math.Float64bits(0x1.0000000000003p+00)}: 0x3cc7ffffffffffff,
 	{math.Float64bits(0x1.7fffffffffffdp-51), math.Float64bits(0x1.ffffffffffffap-01)}: 0x3cc8000000000002,
@@ -259,6 +258,43 @@ var atan2ExtremeWorstCases = map[[2]uint64]uint64{
 	{math.Float64bits(0x1.8000000000003p-52), math.Float64bits(0x1.0000000000003p-01)}: 0x3cc7ffffffffffff,
 	{math.Float64bits(0x1.8000000000018p-49), math.Float64bits(0x1.0000000000018p-01)}: 0x3cf7fffffffffff4,
 	{math.Float64bits(0x1.e00000000004bp-48), math.Float64bits(0x1.000000000003cp-01)}: 0x3d0dffffffffffdb,
+}
+
+func TestHardCases(t *testing.T) {
+	data, err := os.ReadFile("testdata/hard_cases.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unary := map[string]func(float64) float64{"sin": Sin, "tan": Tan}
+	binary := map[string]func(float64, float64) float64{"atan2": Atan2, "pow": Pow}
+	n := 0
+	for _, line := range strings.Split(string(data), "\n") {
+		f := strings.Fields(line)
+		if len(f) == 0 || f[0] == "#" {
+			continue
+		}
+		v := make([]float64, 0, 3)
+		for _, s := range f[1:] {
+			u, err := strconv.ParseUint(s, 16, 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			v = append(v, math.Float64frombits(u))
+		}
+		var got float64
+		if len(v) == 2 {
+			got = unary[f[0]](v[0])
+		} else {
+			got = binary[f[0]](v[0], v[1])
+		}
+		if want := v[len(v)-1]; math.Float64bits(got) != math.Float64bits(want) {
+			t.Errorf("%s(%x): got %x, want %x", f[0], v[:len(v)-1], got, want)
+		}
+		n++
+	}
+	if n != 490 {
+		t.Errorf("read %d cases, want 490", n)
+	}
 }
 
 var pureAllocSink float64

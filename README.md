@@ -1,6 +1,6 @@
 # crmath
 
-Pure-Go, correctly rounded (0.5 ULP, IEEE 754 round-to-nearest-even) `float64` (IEEE 754 `binary64`) elementary math library ported from the MIT-licensed [CORE-MATH](https://core-math.gitlabpages.inria.fr/) project (commit `b464d7d`).
+Pure-Go, correctly rounded (0.5 ULP, IEEE 754 round-to-nearest-even) `float64` (IEEE 754 `binary64`) elementary math library ported from the MIT-licensed [CORE-MATH](https://core-math.gitlabpages.inria.fr/) project (commit `8ef826f5`).
 
 - **Zero dependencies, `CGO_ENABLED=0`**
 - **Bit-identical everywhere:** `cmd/verify` evaluates all 14 functions on 3.5M deterministic inputs and produces the same 64-bit FNV-1a checksum (`ALL d7df64f83b8903ae`) over all raw output bit patterns on `arm64` (Apple M3 Max, Cortex-A76, Cortex-A55), 32-bit `arm` (`GOARM=5`, `6`, `7`) and `amd64` (`GOAMD64=v1` and `v3`; Intel Raptor Lake P and E cores, AMD Zen 4, Intel Ivy Bridge without FMA), with optimizations off (`-gcflags=all=-N -l`) and with software `math.FMA`. Results match upstream C CORE-MATH bit for bit
@@ -37,7 +37,7 @@ Measured on random inputs (100,000 per function; Go's `math`: 2,000,000), agains
 | Library | Inputs not correctly rounded | Largest error found | Same results on every CPU and build |
 | --- | --- | --- | --- |
 | `crmath` | 0 | 0 ULP | Yes |
-| C CORE-MATH (`b464d7d`) | 0 | 0 ULP | Yes, bit-identical to `crmath` |
+| C CORE-MATH (`8ef826f5`) | 0 | 0 ULP | Yes, bit-identical to `crmath` |
 | Go `math` (1.27.3) | 0.1% (`Log`) to 87% (`Pow`) | 25,216,051 ULP (`Acos(1-2^-52)`) | No: depends on `GOARCH`, `GOAMD64`, FMA hardware and optimization flags |
 | glibc 2.34 to 2.43 | 0 to 0.25% (`atanh` 18% before 2.43) | 2 ULP | No: depends on the CPU's FMA support and the glibc version |
 | Apple libm (macOS 27) | 0 to 41% (`tan`) | 3 ULP | Not compared across Macs |
@@ -49,9 +49,8 @@ Measured on random inputs (100,000 per function; Go's `math`: 2,000,000), agains
 
 ## Verification
 
-1. **Upstream CORE-MATH `.wc` worst-case sweep:** All **7,259,015** worst-case entries across all 14 `.wc` files verified with **0 mismatches** on `linux/amd64` (`GOAMD64=v1` and `GOAMD64=v3`).
-   - 7,229,814 entries (13 functions) + 29,175 `atan2.wc` entries matched compiled upstream C CORE-MATH bit-for-bit.
-   - 26 extreme 151-bit-tie entries in `atan2.wc` (where upstream C `cr_atan2` at `b464d7d` aborts with `exit(1)`) are resolved via a stack-allocated, zero-allocation 512-bit fallback (`atan2_fallback512`) and verified with 0 mismatches against independent 300-digit decimal arithmetic.
+1. **Upstream CORE-MATH `.wc` worst-case sweep:** All **7,287,611** worst-case entries across all 14 `.wc` files match compiled upstream C CORE-MATH bit for bit on `darwin/arm64` (Apple M3 Max) and `darwin/amd64` (Rosetta, `GOAMD64=v1`). `testdata/hard_cases.txt` holds 490 of them, also verified with 400-digit decimal arithmetic, for the pure-Go tests.
+   - `atan2` ties with 151 identical bits after the round bit, which upstream lists in a table, are resolved via a stack-allocated, zero-allocation 512-bit fallback (`atan2_fallback512`).
 2. **Cross-architecture bit-identity:** `TestCrossArchBitHash` and `cmd/verify` check 3.5M deterministic inputs (`ALL d7df64f83b8903ae`) on `darwin/arm64` (Apple M3 Max), `darwin/amd64` (Rosetta, software `math.FMA`), `linux/arm64` (Cortex-A76, Cortex-A55), `linux/arm` (`GOARM=5`, `6`, `7`, and `7` with `GODEBUG=cpu.vfpv4=off`) and `linux/amd64` (`GOAMD64=v1` and `v3`; Intel Raptor Lake P and E cores, AMD Zen 4, Intel Ivy Bridge without FMA), and with `-gcflags=all=-N -l` on `arm64` and `amd64`.
 3. **FMA contraction verification (AST + compiled code):**
    - `TestNoUnintendedFMAContraction` uses `go/ast` + `go/types` to require every runtime `float64` multiplication (`*` and `*=`) to be guarded by `float64(...)`.
@@ -71,9 +70,7 @@ go test -run='^$' -fuzz='^FuzzTrigIdentities$' -fuzztime=10s .
 # Cross-architecture hash tool
 CGO_ENABLED=0 go run ./cmd/verify
 
-# Optional C CORE-MATH differential oracle + full 7.26M .wc sweep (requires ref-obj/libcoremath_ref.a)
-# Note: the 26 extreme 151-bit-tie entries in atan2.wc where upstream C cr_atan2 (b464d7d)
-# calls exit(1) are checked against 300-digit-verified IEEE 754 bit patterns so the sweep completes cleanly.
+# Optional C CORE-MATH differential oracle + full 7.29M .wc sweep (requires ref-obj/libcoremath_ref.a)
 COREMATH_WC_DIR=/path/to/core-math/src/binary64 go test -tags cmath_oracle -v .
 ```
 

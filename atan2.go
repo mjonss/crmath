@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Mattias Jonsson
 // Ported from CORE-MATH (src/binary64/atan2/atan2.c):
-// Copyright (c) 2024-2025 Paul Zimmermann and Alexei Sibidanov.
+// Copyright (c) 2024-2026 Paul Zimmermann and Alexei Sibidanov.
+// Copyright (c) 2026 eth100tx.
 // SPDX-License-Identifier: MIT
 
 package crmath
@@ -338,9 +339,9 @@ func Atan2(y0, x0 float64) float64 {
 	sgn1 := math.Copysign(1, sgn)
 	fh := float64(atan2_f2[jt][1]*sgn1) + atan2_O[kw][0]
 	fl := float64(atan2_f2[jt][0]*sgn1) + atan2_O[kw][1]
-	if x < 0x1p-920 {
-		x = float64(x * 0x1p920)
-		y = float64(y * 0x1p920)
+	if x < 0x1p-917 {
+		x = float64(x * 0x1p917)
+		y = float64(y * 0x1p917)
 	}
 	if x > 0x1p1022 && jt != 0 {
 		x = float64(x * 0x1p-1)

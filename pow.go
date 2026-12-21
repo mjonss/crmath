@@ -401,12 +401,16 @@ func pow_exactPow(r *float64, x, y float64, z *dint, exact bool) bool {
 	if m == 1 {
 		G := float64(float64(E) * y)
 		if pow_isInt(G) {
-			if z.sgn != 0 {
-				*r = -1.0
-			} else {
-				*r = 1.0
+			sign := float64(sSign)
+			switch {
+			case G <= -1075:
+				*r = math.Copysign(0, sign)
+			case G >= 1024:
+				*r = math.Copysign(math.Inf(1), sign)
+			default:
+				*r = sign
+				pow_pow2(r, int64(G))
 			}
-			pow_pow2(r, int64(G))
 			return true
 		}
 		return false
@@ -520,7 +524,7 @@ func pow_isExact(x, y float64) bool {
 		}
 		if m == 1 {
 			ye := float64(y * float64(e))
-			return -1074 <= ye && ye < 1024
+			return y <= 1074 && -1074 <= ye && ye < 1024
 		}
 		if y < 0 || 33 < y {
 			return false
@@ -826,6 +830,12 @@ func Pow(x, y float64) float64 {
 
 	pow_log3(&qR, &qX)
 	qint_mul41(&qR, &qR, &qY)
+	if qR.ex >= 10 {
+		if qR.sgn == 0 {
+			return math.Copysign(math.Inf(1), s)
+		}
+		return math.Copysign(0, s)
+	}
 	pow_exp3(&qZ, &qR)
 
 	const errBnd3 = 60

@@ -50,7 +50,7 @@ func FuzzOracleBinary(f *testing.F) {
 	f.Fuzz(func(t *testing.T, u1, u2 uint64) {
 		a := math.Float64frombits(u1)
 		b := math.Float64frombits(u2)
-		if g, w := Atan2(a, b), refAtan2Safe(a, b); !sameFloat(g, w) {
+		if g, w := Atan2(a, b), refAtan2(a, b); !sameFloat(g, w) {
 			t.Fatalf("Atan2(%016x,%016x): got %016x, want %016x", u1, u2, math.Float64bits(g), math.Float64bits(w))
 		}
 		if g, w := Pow(a, b), refPow(a, b); !sameFloat(g, w) {

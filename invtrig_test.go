@@ -107,8 +107,6 @@ func TestAtan2(t *testing.T) {
 		)
 	}
 	// Known hard / accurate-path pairs from atan2.c
-	// Note: (0x1.8000000000003p-51, 0x1.0000000000003p+0) has 151 identical bits after
-	// the round bit and causes upstream cr_atan2's tint_tod to call exit(1).
 	addAllSigns(0x1.8000000000005p-51, 0x1.0000000000003p+0)
 	addAllSigns(0x1.8000000000001p-51, 0x1.0000000000003p+0)
 	addAllSigns(0x1.d12ed0af1a27fp-27, 1.0)
@@ -204,15 +202,8 @@ func TestWC_Atan(t *testing.T) {
 	checkWCUnary(t, "atan", Atan, refAtan)
 }
 
-func refAtan2Safe(y, x float64) float64 {
-	if wantBits, ok := atan2ExtremeWorstCases[[2]uint64{math.Float64bits(y), math.Float64bits(x)}]; ok {
-		return math.Float64frombits(wantBits)
-	}
-	return refAtan2(y, x)
-}
-
 func TestWC_Atan2(t *testing.T) {
-	checkWCBinary(t, "atan2", Atan2, refAtan2Safe)
+	checkWCBinary(t, "atan2", Atan2, refAtan2)
 }
 
 func TestWC_Atanh(t *testing.T) {
@@ -333,9 +324,8 @@ func TestInvtrigZeroAllocs(t *testing.T) {
 }
 
 func TestAtan2Extreme151BitWorstCases(t *testing.T) {
-	// These pairs have 151+ identical bits after the round bit; upstream C cr_atan2
-	// (commit b464d7d) aborts with exit(1), while crmath resolves them via atan2_accurateBig.
-	// Expected values verified to 300 decimal digits independently.
+	// These pairs have 151+ identical bits after the round bit.
+	// Expected values verified to 300 decimal digits.
 	cases := []struct {
 		y, x, want float64
 	}{
