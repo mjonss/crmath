@@ -49,7 +49,7 @@ Measured on random inputs (100,000 per function; Go's `math`: 2,000,000), agains
 
 ## Verification
 
-1. **Upstream CORE-MATH `.wc` worst-case sweep:** All **7,287,611** worst-case entries across all 14 `.wc` files match compiled upstream C CORE-MATH bit for bit on `darwin/arm64` (Apple M3 Max) and `darwin/amd64` (Rosetta, `GOAMD64=v1`). `testdata/hard_cases.txt` holds 490 of them, also verified with 400-digit decimal arithmetic, for the pure-Go tests.
+1. **Upstream CORE-MATH `.wc` worst-case sweep:** All **7,287,611** worst-case entries across all 14 `.wc` files match compiled upstream C CORE-MATH bit for bit on `darwin/arm64` (Apple M3 Max) and `darwin/amd64` (Rosetta, `GOAMD64=v1`). `testdata/hard_cases.txt` holds 491 of them, also verified with 400-digit decimal arithmetic, for the pure-Go tests.
    - `atan2` ties with 151 identical bits after the round bit, which upstream lists in a table, are resolved via a stack-allocated, zero-allocation 512-bit fallback (`atan2_fallback512`).
 2. **Cross-architecture bit-identity:** `TestCrossArchBitHash` and `cmd/verify` check 3.5M deterministic inputs (`ALL d7df64f83b8903ae`) on `darwin/arm64` (Apple M3 Max), `darwin/amd64` (Rosetta, software `math.FMA`), `linux/arm64` (Cortex-A76, Cortex-A55), `linux/arm` (`GOARM=5`, `6`, `7`, and `7` with `GODEBUG=cpu.vfpv4=off`) and `linux/amd64` (`GOAMD64=v1` and `v3`; Intel Raptor Lake P and E cores, AMD Zen 4, Intel Ivy Bridge without FMA), and with `-gcflags=all=-N -l` on `arm64` and `amd64`.
 3. **FMA contraction verification (AST + compiled code):**

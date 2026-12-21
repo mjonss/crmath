@@ -292,8 +292,8 @@ func TestHardCases(t *testing.T) {
 		}
 		n++
 	}
-	if n != 490 {
-		t.Errorf("read %d cases, want 490", n)
+	if n != 491 {
+		t.Errorf("read %d cases, want 491", n)
 	}
 }
 
